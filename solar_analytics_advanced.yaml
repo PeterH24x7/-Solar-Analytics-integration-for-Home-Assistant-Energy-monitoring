@@ -5114,8 +5114,8 @@ template:
       - name: "Todays Energy Import Rate"
         unique_id: sa_todays_energy_import_rate
         unit_of_measurement: "$/kWh"
-        device_class: "monetary"
         icon: mdi:cash-plus
+        state_class: "measurement"
         state: >-
           {%- set imported = states('sensor.sa_data_by_5min_imported_total')|float(0.0) -%}
           {%- set cost = states('sensor.sa_todays_energy_imported_cost')|float(0.0) -%}
@@ -5124,7 +5124,7 @@ template:
             {%- if imported > 100 -%}
               {{- (cost / imported * 1000.0)|float(0.0)|round(3) -}}
             {%- else -%}
-              {{- old -}}
+              {{- old if old is number else 0.0 -}}
             {%- endif -%}
           {%- else -%}
             0.0
@@ -5152,8 +5152,8 @@ template:
       - name: "Todays Energy Export Rate"
         unique_id: sa_todays_energy_export_rate
         unit_of_measurement: "$/kWh"
-        device_class: "monetary"
         icon: mdi:cash-plus
+        state_class: "measurement"
         state: >-
           {%- set exported = states('sensor.sa_data_by_5min_exported_total')|float(0.0) -%}
           {%- set compensation = states('sensor.sa_todays_energy_exported_compensation')|float(0.0) -%}
@@ -5162,7 +5162,7 @@ template:
             {%- if exported > 100 -%}
               {{- (compensation / exported * 1000.0)|float(0.0)|round(3) -}}
             {%- else -%}
-              {{- old -}}
+              {{- old if old is number else 0.0 -}}
             {%- endif -%}
           {%- else -%}
             0.0
