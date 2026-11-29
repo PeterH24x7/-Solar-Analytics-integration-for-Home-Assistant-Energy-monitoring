@@ -1,5 +1,5 @@
 # -----------------------------------------------------------------------------
-# >>> RELEASE 11 FINAL <<< BATTERY STORAGE SOLUTION 
+# >>> RELEASE 11.1 FINAL <<< BATTERY STORAGE SOLUTION 
 #
 # Release 11 adds resilient token, 5min, live and hourly data recovery from outages,
 # retries, delayed publication and startup/reload conditions with recovery diagnostics.
@@ -22,7 +22,7 @@
 #
 # Created: 7-Jan-2022
 #
-# Last updated: 24-Jul-26 as Release 11 - see update notes below.
+# Last updated: 30-Nov-26 as Release 11.1 - see update notes below.
 #
 # Updates: 
 #     16-Jan-2022 - INITIAL RELEASE 1
@@ -3967,12 +3967,20 @@ template:
         state_class: "measurement"
         state: >-
           {%- set new = states('sensor.sa_live_site_data_battery')|float(none) -%}
-          {%- set old = this.state|float(0.0) -%}
-          {%- if new is number and old is number -%}
+          {%- set old = this.state|float(none) -%}
+          {%- if new is number -%}
             {%- set new_val = new|float(0.0) -%}
-            {{- new_val if (new_val - old)|abs > 0.0001 else this.state|float(0.0) -}}
+            {%- if old is not number -%}
+              {{- new_val -}}
+            {%- elif (new_val - old)|abs > 0.0001 -%}
+              {{- new_val -}}
+            {%- else -%}
+              {{- this.state -}}
+            {%- endif -%}
+          {%- elif old is number -%}
+            {{- this.state -}}
           {%- else -%}
-            {{- old -}}
+            {{- 0.0 -}}
           {%- endif -%}
         attributes:
           time_stamp: >-
@@ -3993,12 +4001,20 @@ template:
         state_class: "measurement"
         state: >-
           {%- set new = states('sensor.sa_live_site_data_consumed_home')|float(none) -%}
-          {%- set old = this.state|float(0.0) -%}
-          {%- if new is number and old is number -%}
+          {%- set old = this.state|float(none) -%}
+          {%- if new is number -%}
             {%- set new_val = new|float(0.0) -%}
-            {{- new_val if (new_val - old)|abs > 0.0001 else this.state|float(0.0) -}}
+            {%- if old is not number -%}
+              {{- new_val -}}
+            {%- elif (new_val - old)|abs > 0.0001 -%}
+              {{- new_val -}}
+            {%- else -%}
+              {{- this.state -}}
+            {%- endif -%}
+          {%- elif old is number -%}
+            {{- this.state -}}
           {%- else -%}
-            {{- old -}}
+            {{- 0.0 -}}
           {%- endif -%}
         attributes:
           time_stamp: >-
@@ -4155,3 +4171,4 @@ template:
           {{- states('sensor.sa_data_by_5min_exported_total')|float(0.0) > 0 -}}
 
 # =============================================================================
+
