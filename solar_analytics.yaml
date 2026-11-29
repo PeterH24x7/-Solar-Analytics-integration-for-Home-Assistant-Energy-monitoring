@@ -1,5 +1,5 @@
 # -----------------------------------------------------------------------------
-# >>> RELEASE 11 FINAL <<< SOLAR_ANALYTICS.YAML STANDARD SOLUTION
+# >>> RELEASE 11.1 FINAL <<< SOLAR_ANALYTICS.YAML STANDARD SOLUTION
 #
 # Release 11 adds resilient token, 5min, live and hourly data recovery from outages,
 # retries, delayed publication and startup/reload conditions with recovery diagnostics.
@@ -21,7 +21,7 @@
 #
 # Created: 7-Jan-2022
 #
-# Last updated: 24-Jul-26 as Release 11 - see update notes below.
+# Last updated: 30-Nov-26 as Release 11.1 - see update notes below.
 #
 # Updates:
 #     16-Jan-2022 - INITIAL RELEASE 1
@@ -1891,11 +1891,6 @@ template:
   # Preserves the last valid 5 minute timestamp during temporary REST/API failures
   # or delayed Solar Analytics data publication.
   #
-  # Uses timestamp_next_expected as a breadcrumb:
-  # - valid raw timestamp sets timestamp_next_expected = raw + 5 minutes
-  # - scheduled poll checks whether raw timestamp has reached timestamp_next_expected
-  # - if not, update_failed becomes true and retry timer starts
-  #
   # attributes:
   #   token - last valid Solar Analytics bearer token.
   #   expires - token expiry value from the most recent valid token refresh.
@@ -3310,7 +3305,6 @@ template:
           {{- state_attr( "sensor.sa_todays_electric_vehicle_generated", "percentage_of_total" )|float(none) -}}
         attributes:
           time_stamp: "{{- states('sensor.sa_data_by_5min_time_stamp_cached') -}}"
-
   #
   ### DELETE FOR 3-PHASE SOLUTION - END <<<<<<<<<<
   #
@@ -3416,34 +3410,22 @@ template:
         device_class: "energy"
         state_class: "total_increasing"
         state: >-
-          {%- set meter_reset = states('sensor.sa_data_by_5min_meter_reset') == 'True' -%}
-          {%- set consumed = states('sensor.sa_data_by_5min_energy_consumed_total')|float(none) -%}
-          {%- set load_ev = states('sensor.sa_data_by_5min_load_ev_charger_total')|float(0.0) -%}
-          {%- set load_ac = states('sensor.sa_data_by_5min_load_air_conditioner_total')|float(0.0) -%}
-          {%- set load_hw = states('sensor.sa_data_by_5min_load_hot_water_total')|float(0.0) -%}
-          {%- set load_st = states('sensor.sa_data_by_5min_load_stove_total')|float(0.0) -%}
-          {%- set old = this.state|float(none) -%}
-          {%- set most_recent_sensor_data = 0.0 -%}
-          {%- if consumed is not none and consumed > 0.0 -%}
-            {%- set most_recent_sensor_data = ( consumed
-                  - load_ev
-                  - load_ac
-                  - load_hw
-                  - load_st
-                )|float(0.0)|round(4) -%}
-            {#- Result should never be less than zero. -#}
-            {%- if most_recent_sensor_data < 0 -%}
-              {%- set most_recent_sensor_data = 0.0 -%}
-            {%- endif -%}
-            {%- if meter_reset -%}
-              {{- most_recent_sensor_data -}}
-            {%- elif (most_recent_sensor_data - old|float(0.0))|abs > 0.0001 -%}
-              {{- most_recent_sensor_data -}}
+          {%- set new = states('sensor.sa_data_by_5min_load_other_total')|float(none) -%}
+          {%- set old = this.state|float(0.0) -%}
+          {%- set RESET_THRESHOLD = 5.0 -%}
+          {%- if new is number -%}
+            {%- set new_val = new|float(0.0) -%}
+            {%- if new_val < old and (old - new_val) < 0.01 -%}
+              {{- old -}}
+            {%- elif new_val < old and (old - new_val) > RESET_THRESHOLD -%}
+              {{- new_val -}}
+            {%- elif new_val > old -%}
+              {{- new_val -}}
             {%- else -%}
               {{- old -}}
             {%- endif -%}
           {%- else -%}
-            0.0
+            {{- old -}}
           {%- endif -%}
         attributes:
           time_stamp: "{{- states('sensor.sa_data_by_5min_time_stamp_cached') -}}"
@@ -3482,24 +3464,24 @@ template:
                 {%- endif -%}
             {%- endfor -%}
             {{- ns.times -}}
-          times_simple: >
+          times_simple: >-
             {{- states('sensor.sa_data_by_5min_history_time_stamp') -}}
-          energy_consumed: >
+          energy_consumed: >-
             {{- states('sensor.sa_data_by_5min_history_energy_consumed') -}}
-          energy_generated: >
+          energy_generated: >-
             {{- states('sensor.sa_data_by_5min_history_energy_generated') -}}
-          energy_imported_exported: >
+          energy_imported_exported: >-
             {{- states('sensor.sa_data_by_5min_history_imported_exported') -}}
   #
   ### DELETE FOR 3-PHASE SOLUTION - START >>>>>>>>>>
   #
-          energy_load_ev_charger: >
+          energy_load_ev_charger: >-
             {{- states('sensor.sa_data_by_5min_history_load_ev_charger') -}}
-          energy_load_air_conditioner: >
+          energy_load_air_conditioner: >-
             {{- states('sensor.sa_data_by_5min_history_load_air_conditioner') -}}
-          energy_load_hot_water: >
+          energy_load_hot_water: >-
             {{- states('sensor.sa_data_by_5min_history_load_hot_water') -}}
-          energy_load_stove: >
+          energy_load_stove: >-
             {{- states('sensor.sa_data_by_5min_history_load_stove') -}}
   #
   ### DELETE FOR 3-PHASE SOLUTION - END <<<<<<<<<<
@@ -3827,4 +3809,3 @@ template:
           {{- states('sensor.sa_data_by_5min_exported_total')|float(0.0) > 0 -}}
 
 # =============================================================================
-
