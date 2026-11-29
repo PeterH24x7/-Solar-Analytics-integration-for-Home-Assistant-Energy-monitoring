@@ -1,5 +1,5 @@
 # -----------------------------------------------------------------------------
-# >>> RELEASE 11 FINAL <<< BATTERY STORAGE SOLUTION 
+# >>> RELEASE 11.1 FINAL <<< BATTERY STORAGE SOLUTION 
 #
 # Release 11 adds resilient token, 5min, live and hourly data recovery from outages,
 # retries, delayed publication and startup/reload conditions with recovery diagnostics.
@@ -22,7 +22,7 @@
 #
 # Created: 7-Jan-2022
 #
-# Last updated: 24-Jul-26 as Release 11 - see update notes below.
+# Last updated: 30-Nov-26 as Release 11.1 - see update notes below.
 #
 # Updates: 
 #     16-Jan-2022 - INITIAL RELEASE 1
@@ -133,6 +133,10 @@
 #                     including EV Charger, Air Conditioner, Hot Water and Stove.
 #                   - Enables consolidated imported/generated energy history attributes for advanced 
 #                     charting and dashboard reporting.
+#       30-Nov-26 - RELEASE 11.1 minor fixes with thanks to peitschie.
+#                 - Fix four template-sensor bugs: power sensors never start, negative daily sums
+#                   on the "other" total, no-op state_class on the rate sensors, invalid "None"
+#                   state on the net cost sensor.
 #
 # This code is provided as-is and without any warrantee or guarantees. 
 # Further public contributions and enhancements are welcomed.
@@ -3859,11 +3863,19 @@ template:
         state: >-
           {%- set new = states('sensor.sa_live_site_data_consumed')|float(none) -%}
           {%- set old = this.state|float(none) -%}
-          {%- if new is number and old is number -%}
+          {%- if new is number -%}
             {%- set new_val = new|float(0.0) -%}
-            {{- new_val if (new_val - old)|abs > 0.0001 else this.state|float(0.0) -}}
+            {%- if old is not number -%}
+              {{- new_val -}}
+            {%- elif (new_val - old)|abs > 0.0001 -%}
+              {{- new_val -}}
+            {%- else -%}
+              {{- this.state -}}
+            {%- endif -%}
+          {%- elif old is number -%}
+            {{- this.state -}}
           {%- else -%}
-            {{- old -}}
+            {{- 0.0 -}}
           {%- endif -%}
         attributes:
           time_stamp: >-
@@ -3885,11 +3897,19 @@ template:
         state: >-
           {%- set new = states('sensor.sa_live_site_data_generated')|float(none) -%}
           {%- set old = this.state|float(none) -%}
-          {%- if new is number and old is number -%}
+          {%- if new is number -%}
             {%- set new_val = new|float(0.0) -%}
-            {{- new_val if (new_val - old)|abs > 0.0001 else this.state|float(0.0) -}}
+            {%- if old is not number -%}
+              {{- new_val -}}
+            {%- elif (new_val - old)|abs > 0.0001 -%}
+              {{- new_val -}}
+            {%- else -%}
+              {{- this.state -}}
+            {%- endif -%}
+          {%- elif old is number -%}
+            {{- this.state -}}
           {%- else -%}
-            {{- old -}}
+            {{- 0.0 -}}
           {%- endif -%}
         attributes:
           time_stamp: >-
@@ -3911,11 +3931,19 @@ template:
         state: >-
           {%- set new = states('sensor.sa_live_site_data_imported_exported')|float(none) -%}
           {%- set old = this.state|float(none) -%}
-          {%- if new is number and old is number -%}
+          {%- if new is number -%}
             {%- set new_val = new|float(0.0) -%}
-            {{- new_val if (new_val - old)|abs > 0.0001 else this.state|float(0.0) -}}
+            {%- if old is not number -%}
+              {{- new_val -}}
+            {%- elif (new_val - old)|abs > 0.0001 -%}
+              {{- new_val -}}
+            {%- else -%}
+              {{- this.state -}}
+            {%- endif -%}
+          {%- elif old is number -%}
+            {{- this.state -}}
           {%- else -%}
-            {{- old -}}
+            {{- 0.0 -}}
           {%- endif -%}
         attributes:
           time_stamp: >-
@@ -3939,12 +3967,20 @@ template:
         state_class: "measurement"
         state: >-
           {%- set new = states('sensor.sa_live_site_data_battery')|float(none) -%}
-          {%- set old = this.state|float(0.0) -%}
-          {%- if new is number and old is number -%}
+          {%- set old = this.state|float(none) -%}
+          {%- if new is number -%}
             {%- set new_val = new|float(0.0) -%}
-            {{- new_val if (new_val - old)|abs > 0.0001 else this.state|float(0.0) -}}
+            {%- if old is not number -%}
+              {{- new_val -}}
+            {%- elif (new_val - old)|abs > 0.0001 -%}
+              {{- new_val -}}
+            {%- else -%}
+              {{- this.state -}}
+            {%- endif -%}
+          {%- elif old is number -%}
+            {{- this.state -}}
           {%- else -%}
-            {{- old -}}
+            {{- 0.0 -}}
           {%- endif -%}
         attributes:
           time_stamp: >-
@@ -3965,12 +4001,20 @@ template:
         state_class: "measurement"
         state: >-
           {%- set new = states('sensor.sa_live_site_data_consumed_home')|float(none) -%}
-          {%- set old = this.state|float(0.0) -%}
-          {%- if new is number and old is number -%}
+          {%- set old = this.state|float(none) -%}
+          {%- if new is number -%}
             {%- set new_val = new|float(0.0) -%}
-            {{- new_val if (new_val - old)|abs > 0.0001 else this.state|float(0.0) -}}
+            {%- if old is not number -%}
+              {{- new_val -}}
+            {%- elif (new_val - old)|abs > 0.0001 -%}
+              {{- new_val -}}
+            {%- else -%}
+              {{- this.state -}}
+            {%- endif -%}
+          {%- elif old is number -%}
+            {{- this.state -}}
           {%- else -%}
-            {{- old -}}
+            {{- 0.0 -}}
           {%- endif -%}
         attributes:
           time_stamp: >-
@@ -4039,8 +4083,14 @@ template:
             {%- set new_val = import_raw|float(0.0) - export_raw|float(0.0) -%}
             {{- new_val if new_val != old|float(0.0) else this.state|float(0.0) -}}
           {%- else -%}
-            {{- old -}}
+            {{- old|float(0.0) -}}
           {%- endif -%}
+        last_reset: >-
+          {%- set cost_reset = state_attr('sensor.sa_todays_energy_imported_cost', 'last_reset') -%}
+          {%- set prior = this.attributes.get('last_reset') -%}
+          {{- cost_reset if cost_reset is not none else (prior if prior is not none else '2026-01-01T00:00:00+00:00') -}}
+        availability: >-
+          {{- states('sensor.sa_todays_energy_imported_cost') not in ['unknown', 'unavailable', 'none', ''] -}}
         attributes:
           time_stamp: "{{- states('sensor.sa_data_by_5min_time_stamp_cached') -}}"
 
@@ -4062,8 +4112,8 @@ template:
       - name: "Todays Energy Import Rate"
         unique_id: sa_todays_energy_import_rate
         unit_of_measurement: "$/kWh"
-        device_class: "monetary"
         icon: mdi:cash-plus
+        state_class: "measurement"
         state: >-
           {%- set imported = states('sensor.sa_data_by_5min_imported_total')|float(0.0) -%}
           {%- set cost = states('sensor.sa_todays_energy_imported_cost')|float(0.0) -%}
@@ -4072,13 +4122,12 @@ template:
             {%- if imported > 100 -%}
               {{- (cost / imported * 1000.0)|float(0.0)|round(3) -}}
             {%- else -%}
-              {{- old -}}
+              {{- old if old is number else 0.0 -}}
             {%- endif -%}
           {%- else -%}
             0.0
           {%- endif -%}
         attributes:
-          state_class: "measurement"
           time_stamp: "{{- states('sensor.sa_data_by_5min_time_stamp_cached') -}}"
         availability: >-
           {{- states('sensor.sa_data_by_5min_imported_total')|float(0.0) > 0 -}}
@@ -4101,8 +4150,8 @@ template:
       - name: "Todays Energy Export Rate"
         unique_id: sa_todays_energy_export_rate
         unit_of_measurement: "$/kWh"
-        device_class: "monetary"
         icon: mdi:cash-plus
+        state_class: "measurement"
         state: >-
           {%- set exported = states('sensor.sa_data_by_5min_exported_total')|float(0.0) -%}
           {%- set compensation = states('sensor.sa_todays_energy_exported_compensation')|float(0.0) -%}
@@ -4111,13 +4160,12 @@ template:
             {%- if exported > 100 -%}
               {{- (compensation / exported * 1000.0)|float(0.0)|round(3) -}}
             {%- else -%}
-              {{- old -}}
+              {{- old if old is number else 0.0 -}}
             {%- endif -%}
           {%- else -%}
             0.0
           {%- endif -%}
         attributes:
-          state_class: "measurement"
           time_stamp: "{{- states('sensor.sa_data_by_5min_time_stamp_cached') -}}"
         availability: >-
           {{- states('sensor.sa_data_by_5min_exported_total')|float(0.0) > 0 -}}
