@@ -1,5 +1,5 @@
 # -----------------------------------------------------------------------------
- # >>> RELEASE 11 FINAL <<< SOLAR_ANALYTICS_ADVANCED.YAML SOLUTION
+# >>> RELEASE 11 FINAL <<< SOLAR_ANALYTICS_ADVANCED.YAML SOLUTION
 #
 # Release 11 adds resilient token, 5min, live and hourly data recovery from outages,
 # retries, delayed publication and startup/reload conditions with recovery diagnostics.
@@ -115,6 +115,18 @@
 #                     including EV Charger, Air Conditioner, Hot Water and Stove.
 #                   - Enables consolidated imported/generated energy history attributes for advanced 
 #                     charting and dashboard reporting.
+#       30-Nov-26 - RELEASE 11.1 minor fixes with thanks to peitschie and new other load energy sensors.
+#                 - Fix four template-sensor bugs: power sensors never start, negative daily sums
+#                   on the "other" total, no-op state_class on the rate sensors, invalid "None"
+#                   state on the net cost sensor.
+#                 - Added derived "Other Load" energy sensors based on total site consumption less
+#                   EV Charger, Air Conditioner, Hot Water and Stove loads.
+#                 - Added cumulative load_other_total, load_other_imported and
+#                   load_other_generated sensors with generation-first energy allocation.
+#                 - Added corresponding 5-minute history sensors for load_other,
+#                   load_other_imported and load_other_generated for dashboard charting.
+#                 - Improved allocation consistency by excluding negative generation values,
+#                   ensuring imported/generated components reconcile with total Other Load energy.
 #
 # This code is provided as-is and without any warrantee or guarantees.
 # Further public contributions and enhancements are welcomed.
@@ -1276,6 +1288,54 @@ rest:
               and ( value_json.data|selectattr('load_stove','defined')|
                 map(attribute='load_stove')|select('is_number')|list|length ) > 0 -}}
 
+      - name: sa_data_by_5min_load_other_total
+        unique_id: sa_data_by_5min_load_other_total
+        value_template: >-
+          {%- if value_json is defined and value_json.data is defined -%}
+          {%- set ns = namespace( total=0.0, consumed=0.0,
+                ev=0.0, air_conditioner=0.0, hot_water=0.0, stove=0.0 ) -%}
+          {%- for sensor_data in value_json.data -%}
+            {%- if 'energy_consumed' in sensor_data
+                  and sensor_data.energy_consumed is number 
+                  and sensor_data.energy_consumed|float(0.0) > 0.0 -%}
+              {%- set ns.consumed = sensor_data.energy_consumed|float(0.0) -%}
+              {%- if 'load_ev_charger' in sensor_data
+                    and sensor_data.load_ev_charger is number -%}
+                {%- set ns.ev = sensor_data.load_ev_charger|float(0.0) -%}
+              {%- else -%}
+                {%- set ns.ev = 0.0 -%}
+              {%- endif -%}
+              {%- if 'load_air_conditioner' in sensor_data
+                    and sensor_data.load_air_conditioner is number -%}
+                {%- set ns.air_conditioner = sensor_data.load_air_conditioner|float(0.0) -%}
+              {%- else -%}
+                {%- set ns.air_conditioner = 0.0 -%}
+              {%- endif -%}
+              {%- if 'load_hot_water' in sensor_data
+                    and sensor_data.load_hot_water is number -%}
+                {%- set ns.hot_water = sensor_data.load_hot_water|float(0.0) -%}
+              {%- else -%}
+                {%- set ns.hot_water = 0.0 -%}
+              {%- endif -%}
+              {%- if 'load_stove' in sensor_data 
+                    and sensor_data.load_stove is number -%}
+                {%- set ns.stove = sensor_data.load_stove|float(0.0) -%}
+              {%- else -%}
+                {%- set ns.stove = 0.0 -%}
+              {%- endif -%}
+              {%- set ns.total = ns.total + ns.consumed
+                    - ns.ev - ns.air_conditioner - ns.hot_water - ns.stove -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {{- [ns.total, 0.0]|max|round(4) -}}
+          {%- else -%}
+            none
+          {%- endif -%}
+        availability: >-
+          {{- value_json is defined and value_json.data is defined
+              and ( value_json.data|selectattr('energy_consumed','defined')|
+                map(attribute='energy_consumed')|select('is_number')|list|length ) > 0 -}}
+
       #
       # Additional "raw" sensors associated with Electric Vehicle charging broken down 
       # by generated and imported energy sources.
@@ -1672,6 +1732,126 @@ rest:
           {{- value_json is defined and value_json.data is defined
               and ( value_json.data|selectattr('load_stove','defined')|
                 map(attribute='load_stove')|select('is_number')|list|length ) > 0 -}}
+
+      - name: sa_data_by_5min_load_other_imported
+        unique_id: sa_data_by_5min_load_other_imported
+        value_template: >-
+          {%- if value_json is defined and value_json.data is defined -%}
+          {%- set ns = namespace( total=0.0, 
+                consumed=0.0, generated=0.0, 
+                ev=0.0, air_conditioner=0.0, hot_water=0.0, stove=0.0, other=0.0 ) -%}
+          {%- for sensor_data in value_json.data -%}
+            {%- if 'energy_consumed' in sensor_data
+                  and sensor_data.energy_consumed is number
+                  and sensor_data.energy_consumed|float(0.0) > 0.0 -%}
+              {%- set ns.consumed = sensor_data.energy_consumed|float(0.0) -%}
+              {%- if 'energy_generated' in sensor_data
+                    and sensor_data.energy_generated is number
+                    and sensor_data.energy_generated|float(0.0) > 0.0 -%}
+                {%- set ns.generated = sensor_data.energy_generated|float(0.0) -%}
+              {%- else -%}
+                {%- set ns.generated = 0.0 -%}
+              {%- endif -%}
+              {%- if 'load_ev_charger' in sensor_data
+                    and sensor_data.load_ev_charger is number -%}
+                {%- set ns.ev = sensor_data.load_ev_charger|float(0.0) -%}
+              {%- else -%}
+                {%- set ns.ev = 0.0 -%}
+              {%- endif -%}
+              {%- if 'load_air_conditioner' in sensor_data
+                    and sensor_data.load_air_conditioner is number -%}
+                {%- set ns.air_conditioner =
+                      sensor_data.load_air_conditioner|float(0.0) -%}
+              {%- else -%}
+                {%- set ns.air_conditioner = 0.0 -%}
+              {%- endif -%}
+              {%- if 'load_hot_water' in sensor_data
+                    and sensor_data.load_hot_water is number -%}
+                {%- set ns.hot_water =
+                      sensor_data.load_hot_water|float(0.0) -%}
+              {%- else -%}
+                {%- set ns.hot_water = 0.0 -%}
+              {%- endif -%}
+              {%- if 'load_stove' in sensor_data
+                    and sensor_data.load_stove is number -%}
+                {%- set ns.stove = sensor_data.load_stove|float(0.0) -%}
+              {%- else -%}
+                {%- set ns.stove = 0.0 -%}
+              {%- endif -%}
+              {%- set ns.other = ns.consumed
+                    - ns.ev - ns.air_conditioner - ns.hot_water - ns.stove -%}
+              {%- set ns.total = ns.total
+                    + [ ns.other - ns.generated, 0.0 ]|max -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {{- [ns.total, 0.0]|max|round(4) -}}
+          {%- else -%}
+            none
+          {%- endif -%}
+        availability: >-
+          {{- value_json is defined and value_json.data is defined
+              and ( value_json.data|selectattr('energy_consumed','defined')|
+                map(attribute='energy_consumed')|select('is_number')|list|length ) > 0 -}}
+
+      - name: sa_data_by_5min_load_other_generated
+        unique_id: sa_data_by_5min_load_other_generated
+        value_template: >-
+          {%- if value_json is defined and value_json.data is defined -%}
+          {%- set ns = namespace( total=0.0, consumed=0.0,
+                generated=0.0, ev=0.0, air_conditioner=0.0,
+                hot_water=0.0, stove=0.0, other=0.0 ) -%}
+          {%- for sensor_data in value_json.data -%}
+            {%- if 'energy_consumed' in sensor_data
+                  and sensor_data.energy_consumed is number
+                  and sensor_data.energy_consumed|float(0.0) > 0.0 -%}
+              {%- set ns.consumed = sensor_data.energy_consumed|float(0.0) -%}
+              {%- if 'energy_generated' in sensor_data
+                    and sensor_data.energy_generated is number
+                    and sensor_data.energy_generated|float(0.0) > 0.0 -%}
+                {%- set ns.generated = sensor_data.energy_generated|float(0.0) -%}
+              {%- else -%}
+                {%- set ns.generated = 0.0 -%}
+              {%- endif -%}
+              {%- if 'load_ev_charger' in sensor_data
+                    and sensor_data.load_ev_charger is number -%}
+                {%- set ns.ev = sensor_data.load_ev_charger|float(0.0) -%}
+              {%- else -%}
+                {%- set ns.ev = 0.0 -%}
+              {%- endif -%}
+              {%- if 'load_air_conditioner' in sensor_data
+                    and sensor_data.load_air_conditioner is number -%}
+                {%- set ns.air_conditioner =
+                      sensor_data.load_air_conditioner|float(0.0) -%}
+              {%- else -%}
+                {%- set ns.air_conditioner = 0.0 -%}
+              {%- endif -%}
+              {%- if 'load_hot_water' in sensor_data
+                    and sensor_data.load_hot_water is number -%}
+                {%- set ns.hot_water =
+                      sensor_data.load_hot_water|float(0.0) -%}
+              {%- else -%}
+                {%- set ns.hot_water = 0.0 -%}
+              {%- endif -%}
+              {%- if 'load_stove' in sensor_data
+                    and sensor_data.load_stove is number -%}
+                {%- set ns.stove = sensor_data.load_stove|float(0.0) -%}
+              {%- else -%}
+                {%- set ns.stove = 0.0 -%}
+              {%- endif -%}
+              {%- set ns.other = ns.consumed
+                    - ns.ev - ns.air_conditioner - ns.hot_water - ns.stove -%}
+              {%- set ns.total = ns.total
+                    + [ ns.other, ns.generated ]|min -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {{- [ns.total, 0.0]|max|round(4) -}}
+          {%- else -%}
+            none
+          {%- endif -%}
+        availability: >-
+          {{- value_json is defined and value_json.data is defined
+              and ( value_json.data|selectattr('energy_generated','defined')|
+                map(attribute='energy_generated')|select('is_number')|list|length ) > 0 -}}
     #
     ### DELETE FOR STANDARD SOLUTION - END <<<<<<<<<<
     #
@@ -1933,6 +2113,66 @@ rest:
               and ( value_json.data|selectattr('load_stove','defined')|
                 map(attribute='load_stove')|select('is_number')|list|length ) > 0 -}}
 
+      - name: sa_data_by_5min_history_load_other
+        unique_id: sa_data_by_5min_history_load_other
+        value_template: >-
+          {%- if value_json is defined and value_json.data is defined -%}
+            {%- set ns = namespace( last_data=0, sensor_values=[], current_value=0.0,
+                  consumed=0.0, 
+                  ev=0.0, air_conditioner=0.0, hot_water=0.0, stove=0.0 ) -%}
+            {%- for sensor_data in value_json.data -%}
+              {%- if ('energy_consumed' in sensor_data and sensor_data.energy_consumed is number) -%}
+                {%- set ns.last_data = loop.index -%}
+              {%- endif -%}
+            {%- endfor -%}
+            {%- for sensor_data in value_json.data -%}
+              {%- if (loop.index > (ns.last_data - 28)) and (loop.index <= ns.last_data) -%}
+                {%- if ('energy_consumed' in sensor_data
+                      and sensor_data.energy_consumed is number) -%}
+                  {%- set ns.consumed = sensor_data.energy_consumed|float(0.0) -%}
+                  {%- if ('load_ev_charger' in sensor_data
+                        and sensor_data.load_ev_charger is number) -%}
+                    {%- set ns.ev = sensor_data.load_ev_charger|float(0.0) -%}
+                  {%- else -%}
+                    {%- set ns.ev = 0.0 -%}
+                  {%- endif -%}
+                  {%- if ('load_air_conditioner' in sensor_data
+                        and sensor_data.load_air_conditioner is number) -%}
+                    {%- set ns.air_conditioner =
+                          sensor_data.load_air_conditioner|float(0.0) -%}
+                  {%- else -%}
+                    {%- set ns.air_conditioner = 0.0 -%}
+                  {%- endif -%}
+                  {%- if ('load_hot_water' in sensor_data
+                        and sensor_data.load_hot_water is number) -%}
+                    {%- set ns.hot_water =
+                          sensor_data.load_hot_water|float(0.0) -%}
+                  {%- else -%}
+                    {%- set ns.hot_water = 0.0 -%}
+                  {%- endif -%}
+                  {%- if ('load_stove' in sensor_data
+                        and sensor_data.load_stove is number) -%}
+                    {%- set ns.stove = sensor_data.load_stove|float(0.0) -%}
+                  {%- else -%}
+                    {%- set ns.stove = 0.0 -%}
+                  {%- endif -%}
+                  {%- set ns.current_value = (((ns.consumed
+                        - ns.ev - ns.air_conditioner - ns.hot_water - ns.stove)|float(0.0))
+                        * 12.0 / 1000)|float(0.0)|round(2) -%}
+                {%- else -%}
+                  {#- data must be bad (none) - default to repeat last value -#}
+                {%- endif -%}
+                {%- set ns.sensor_values = ns.sensor_values + [ ns.current_value ] -%}
+              {%- endif -%}
+            {%- endfor -%}
+            {{- ns.sensor_values -}}
+          {%- else -%}
+            {{- states('sensor.sa_data_by_5min_history_load_other')|default([]) -}}
+          {%- endif -%}
+        availability: >-
+          {{- value_json is defined and value_json.data is defined
+              and ( value_json.data|selectattr('energy_consumed','defined')|
+                map(attribute='energy_consumed')|select('is_number')|list|length ) > 0 -}}
     #
     ### DELETE FOR STANDARD SOLUTION - START >>>>>>>>>>
     #
@@ -2545,6 +2785,148 @@ rest:
           {{- value_json is defined and value_json.data is defined
               and ( value_json.data|selectattr('load_stove','defined')|
                 map(attribute='load_stove')|select('is_number')|list|length ) > 0 -}}
+
+      - name: sa_data_by_5min_history_load_other_imported
+        unique_id: sa_data_by_5min_history_load_other_imported
+        value_template: >-
+          {%- if value_json is defined and value_json.data is defined -%}
+            {%- set ns = namespace( last_data=0, sensor_values=[], current_value=0.0,
+                  consumed=0.0, generated=0.0,
+                  ev=0.0, air_conditioner=0.0, hot_water=0.0, stove=0.0, other=0.0 ) -%}
+            {%- for sensor_data in value_json.data -%}
+              {%- if ('energy_consumed' in sensor_data and sensor_data.energy_consumed is number) -%}
+                {%- set ns.last_data = loop.index -%}
+              {%- endif -%}
+            {%- endfor -%}
+            {%- for sensor_data in value_json.data -%}
+              {%- if (loop.index > (ns.last_data - 28)) and (loop.index <= ns.last_data) -%}
+                {%- if 'energy_consumed' in sensor_data
+                      and sensor_data.energy_consumed is number
+                      and sensor_data.energy_consumed|float(0.0) > 0.0 -%}
+                  {%- set ns.consumed = sensor_data.energy_consumed|float(0.0) -%}
+                  {%- if ('energy_generated' in sensor_data
+                        and sensor_data.energy_generated is number
+                        and sensor_data.energy_generated|float(0.0) > 0.0) -%}
+                    {%- set ns.generated = sensor_data.energy_generated|float(0.0) -%}
+                  {%- else -%}
+                    {%- set ns.generated = 0.0 -%}
+                  {%- endif -%}
+                  {%- if ('load_ev_charger' in sensor_data
+                        and sensor_data.load_ev_charger is number) -%}
+                    {%- set ns.ev = sensor_data.load_ev_charger|float(0.0) -%}
+                  {%- else -%}
+                    {%- set ns.ev = 0.0 -%}
+                  {%- endif -%}
+                  {%- if ('load_air_conditioner' in sensor_data
+                        and sensor_data.load_air_conditioner is number) -%}
+                    {%- set ns.air_conditioner =
+                          sensor_data.load_air_conditioner|float(0.0) -%}
+                  {%- else -%}
+                    {%- set ns.air_conditioner = 0.0 -%}
+                  {%- endif -%}
+                  {%- if ('load_hot_water' in sensor_data
+                        and sensor_data.load_hot_water is number) -%}
+                    {%- set ns.hot_water =
+                          sensor_data.load_hot_water|float(0.0) -%}
+                  {%- else -%}
+                    {%- set ns.hot_water = 0.0 -%}
+                  {%- endif -%}
+                  {%- if ('load_stove' in sensor_data
+                        and sensor_data.load_stove is number) -%}
+                    {%- set ns.stove = sensor_data.load_stove|float(0.0) -%}
+                  {%- else -%}
+                    {%- set ns.stove = 0.0 -%}
+                  {%- endif -%}
+                  {%- set ns.other = ns.consumed 
+                        - ns.ev - ns.air_conditioner - ns.hot_water - ns.stove -%}
+                  {%- set ns.current_value = ([ ns.other - ns.generated, 0.0 ]|max
+                        * 12.0 / 1000)|float(0.0)|round(2) -%}
+                {%- else -%}
+                  {#- data must be bad (none) - default to repeat last value -#}
+                {%- endif -%}
+                {%- set ns.sensor_values = ns.sensor_values + [ ns.current_value ] -%}
+              {%- endif -%}
+            {%- endfor -%}
+            {{- ns.sensor_values -}}
+          {%- else -%}
+            {{- states('sensor.sa_data_by_5min_history_load_other_imported')|default([]) -}}
+          {%- endif -%}
+        availability: >-
+          {{- value_json is defined and value_json.data is defined
+              and ( value_json.data|selectattr('energy_consumed','defined')|
+                map(attribute='energy_consumed')|select('is_number')|list|length ) > 0 -}}
+
+      - name: sa_data_by_5min_history_load_other_generated
+        unique_id: sa_data_by_5min_history_load_other_generated
+        value_template: >-
+          {%- if value_json is defined and value_json.data is defined -%}
+            {%- set ns = namespace( last_data=0, sensor_values=[], current_value=0.0,
+                  consumed=0.0, generated=0.0,
+                  ev=0.0, air_conditioner=0.0, hot_water=0.0, stove=0.0, other=0.0 ) -%}
+            {%- for sensor_data in value_json.data -%}
+              {%- if ('energy_consumed' in sensor_data and sensor_data.energy_consumed is number) -%}
+                {%- set ns.last_data = loop.index -%}
+              {%- endif -%}
+            {%- endfor -%}
+            {%- for sensor_data in value_json.data -%}
+              {%- if (loop.index > (ns.last_data - 28)) and (loop.index <= ns.last_data) -%}
+                {%- if 'energy_consumed' in sensor_data
+                      and sensor_data.energy_consumed is number
+                      and sensor_data.energy_consumed|float(0.0) > 0.0 -%}
+                  {%- set ns.consumed = sensor_data.energy_consumed|float(0.0) -%}
+                  {%- if ('energy_generated' in sensor_data
+                        and sensor_data.energy_generated is number
+                        and sensor_data.energy_generated|float(0.0) > 0.0) -%}
+                    {%- set ns.generated = sensor_data.energy_generated|float(0.0) -%}
+                  {%- else -%}
+                    {%- set ns.generated = 0.0 -%}
+                  {%- endif -%}
+                  {%- if ('load_ev_charger' in sensor_data
+                        and sensor_data.load_ev_charger is number) -%}
+                    {%- set ns.ev = sensor_data.load_ev_charger|float(0.0) -%}
+                  {%- else -%}
+                    {%- set ns.ev = 0.0 -%}
+                  {%- endif -%}
+                  {%- if ('load_air_conditioner' in sensor_data
+                        and sensor_data.load_air_conditioner is number) -%}
+                    {%- set ns.air_conditioner =
+                          sensor_data.load_air_conditioner|float(0.0) -%}
+                  {%- else -%}
+                    {%- set ns.air_conditioner = 0.0 -%}
+                  {%- endif -%}
+                  {%- if ('load_hot_water' in sensor_data
+                        and sensor_data.load_hot_water is number) -%}
+                    {%- set ns.hot_water =
+                          sensor_data.load_hot_water|float(0.0) -%}
+                  {%- else -%}
+                    {%- set ns.hot_water = 0.0 -%}
+                  {%- endif -%}
+                  {%- if ('load_stove' in sensor_data
+                        and sensor_data.load_stove is number) -%}
+                    {%- set ns.stove = sensor_data.load_stove|float(0.0) -%}
+                  {%- else -%}
+                    {%- set ns.stove = 0.0 -%}
+                  {%- endif -%}
+                  {%- set ns.other = ns.consumed 
+                        - ns.ev - ns.air_conditioner - ns.hot_water - ns.stove -%}
+                  {%- set ns.current_value = (0.0 - ([ ns.other, ns.generated ]|min
+                        * 12.0 / 1000))|float(0.0)|round(2) -%}
+                {%- else -%}
+                  {#- data must be bad (none) - default to repeat last value -#}
+                {%- endif -%}
+                {%- set ns.sensor_values =
+                      ns.sensor_values + [ ns.current_value ] -%}
+              {%- endif -%}
+            {%- endfor -%}
+            {{- ns.sensor_values -}}
+          {%- else -%}
+            {{- states('sensor.sa_data_by_5min_history_load_other_generated')
+                  |default([]) -}}
+          {%- endif -%}
+        availability: >-
+          {{- value_json is defined and value_json.data is defined
+              and ( value_json.data|selectattr('energy_generated','defined')|
+                map(attribute='energy_generated')|select('is_number')|list|length ) > 0 -}}
     #
     ### DELETE FOR STANDARD SOLUTION - END <<<<<<<<<<
     #
@@ -2773,11 +3155,6 @@ template:
   #
   # Preserves the last valid 5 minute timestamp during temporary REST/API failures
   # or delayed Solar Analytics data publication.
-  #
-  # Uses timestamp_next_expected as a breadcrumb:
-  # - valid raw timestamp sets timestamp_next_expected = raw + 5 minutes
-  # - scheduled poll checks whether raw timestamp has reached timestamp_next_expected
-  # - if not, update_failed becomes true and retry timer starts
   #
   # attributes:
   #   token - last valid Solar Analytics bearer token.
@@ -4692,42 +5069,89 @@ template:
   #
   ### DELETE FOR 3-PHASE SOLUTION - START >>>>>>>>>>
   #
+      #
+      # Other load energy - excluding major SA loads EV, AC, HW and Stove
+      #
       - name: "Todays Energy Other Total"
         default_entity_id: sensor.sa_todays_energy_other_total
         unique_id: sa_todays_energy_other_total
         unit_of_measurement: "Wh"
         icon: mdi:home-lightning-bolt-outline
         device_class: "energy"
-        state_class: "total_increasing"
+        state_class: "total"
         state: >-
-          {%- set meter_reset = states('sensor.sa_data_by_5min_meter_reset') == 'True' -%}
-          {%- set consumed = states('sensor.sa_data_by_5min_energy_consumed_total')|float(none) -%}
-          {%- set load_ev = states('sensor.sa_data_by_5min_load_ev_charger_total')|float(0.0) -%}
-          {%- set load_ac = states('sensor.sa_data_by_5min_load_air_conditioner_total')|float(0.0) -%}
-          {%- set load_hw = states('sensor.sa_data_by_5min_load_hot_water_total')|float(0.0) -%}
-          {%- set load_st = states('sensor.sa_data_by_5min_load_stove_total')|float(0.0) -%}
-          {%- set old = this.state|float(none) -%}
-          {%- set most_recent_sensor_data = 0.0 -%}
-          {%- if consumed is not none and consumed > 0.0 -%}
-            {%- set most_recent_sensor_data = ( consumed
-                  - load_ev
-                  - load_ac
-                  - load_hw
-                  - load_st
-                )|float(0.0)|round(4) -%}
-            {#- Result should never be less than zero. -#}
-            {%- if most_recent_sensor_data < 0 -%}
-              {%- set most_recent_sensor_data = 0.0 -%}
-            {%- endif -%}
-            {%- if meter_reset -%}
-              {{- most_recent_sensor_data -}}
-            {%- elif (most_recent_sensor_data - old|float(0.0))|abs > 0.0001 -%}
-              {{- most_recent_sensor_data -}}
+          {%- set new = states('sensor.sa_data_by_5min_load_other_total')|float(none) -%}
+          {%- set old = this.state|float(0.0) -%}
+          {%- set RESET_THRESHOLD = 5.0 -%}
+          {%- if new is number -%}
+            {%- set new_val = new|float(0.0) -%}
+            {%- if new_val < old and (old - new_val) < 0.01 -%}
+              {{- old -}}
+            {%- elif new_val < old and (old - new_val) > RESET_THRESHOLD -%}
+              {{- new_val -}}
+            {%- elif new_val > old -%}
+              {{- new_val -}}
             {%- else -%}
               {{- old -}}
             {%- endif -%}
           {%- else -%}
-            0.0
+            {{- old -}}
+          {%- endif -%}
+        attributes:
+          time_stamp: "{{- states('sensor.sa_data_by_5min_time_stamp_cached') -}}"
+
+      - name: "Todays Energy Other Imported"
+        default_entity_id: sensor.sa_todays_energy_other_imported
+        unique_id: sa_todays_energy_other_imported
+        unit_of_measurement: "Wh"
+        icon: mdi:home-lightning-bolt-outline
+        device_class: "energy"
+        state_class: "total"
+        state: >-
+          {%- set new = states('sensor.sa_data_by_5min_load_other_imported')|float(none) -%}
+          {%- set old = this.state|float(0.0) -%}
+          {%- set RESET_THRESHOLD = 5.0 -%}
+          {%- if new is number -%}
+            {%- set new_val = new|float(0.0) -%}
+            {%- if new_val < old and (old - new_val) < 0.01 -%}
+              {{- old -}}
+            {%- elif new_val < old and (old - new_val) > RESET_THRESHOLD -%}
+              {{- new_val -}}
+            {%- elif new_val > old -%}
+              {{- new_val -}}
+            {%- else -%}
+              {{- old -}}
+            {%- endif -%}
+          {%- else -%}
+            {{- old -}}
+          {%- endif -%}
+        attributes:
+          time_stamp: "{{- states('sensor.sa_data_by_5min_time_stamp_cached') -}}"
+
+      - name: "Todays Energy Other Generated"
+        default_entity_id: sensor.sa_todays_energy_other_generated
+        unique_id: sa_todays_energy_other_generated
+        unit_of_measurement: "Wh"
+        icon: mdi:home-lightning-bolt-outline
+        device_class: "energy"
+        state_class: "total"
+        state: >-
+          {%- set new = states('sensor.sa_data_by_5min_load_other_generated')|float(none) -%}
+          {%- set old = this.state|float(0.0) -%}
+          {%- set RESET_THRESHOLD = 5.0 -%}
+          {%- if new is number -%}
+            {%- set new_val = new|float(0.0) -%}
+            {%- if new_val < old and (old - new_val) < 0.01 -%}
+              {{- old -}}
+            {%- elif new_val < old and (old - new_val) > RESET_THRESHOLD -%}
+              {{- new_val -}}
+            {%- elif new_val > old -%}
+              {{- new_val -}}
+            {%- else -%}
+              {{- old -}}
+            {%- endif -%}
+          {%- else -%}
+            {{- old -}}
           {%- endif -%}
         attributes:
           time_stamp: "{{- states('sensor.sa_data_by_5min_time_stamp_cached') -}}"
@@ -4766,25 +5190,27 @@ template:
                 {%- endif -%}
             {%- endfor -%}
             {{- ns.times -}}
-          times_simple: >
+          times_simple: >-
             {{- states('sensor.sa_data_by_5min_history_time_stamp') -}}
-          energy_consumed: >
+          energy_consumed: >-
             {{- states('sensor.sa_data_by_5min_history_energy_consumed') -}}
-          energy_generated: >
+          energy_generated: >-
             {{- states('sensor.sa_data_by_5min_history_energy_generated') -}}
-          energy_imported_exported: >
+          energy_imported_exported: >-
             {{- states('sensor.sa_data_by_5min_history_imported_exported') -}}
   #
   ### DELETE FOR 3-PHASE SOLUTION - START >>>>>>>>>>
   #
-          energy_load_ev_charger: >
+          energy_load_ev_charger: >-
             {{- states('sensor.sa_data_by_5min_history_load_ev_charger') -}}
-          energy_load_air_conditioner: >
+          energy_load_air_conditioner: >-
             {{- states('sensor.sa_data_by_5min_history_load_air_conditioner') -}}
-          energy_load_hot_water: >
+          energy_load_hot_water: >-
             {{- states('sensor.sa_data_by_5min_history_load_hot_water') -}}
-          energy_load_stove: >
+          energy_load_stove: >-
             {{- states('sensor.sa_data_by_5min_history_load_stove') -}}
+          energy_load_other: >-
+            {{- states('sensor.sa_data_by_5min_history_load_other') -}}
   #
   ### DELETE FOR 3-PHASE SOLUTION - END <<<<<<<<<<
   #
@@ -4847,6 +5273,10 @@ template:
             {{- states('sensor.sa_data_by_5min_history_load_stove_imported') -}}
           energy_load_stove_generated: >-
             {{- states('sensor.sa_data_by_5min_history_load_stove_generated') -}}
+          energy_load_other_imported: >-
+            {{- states('sensor.sa_data_by_5min_history_load_other_imported') -}}
+          energy_load_other_generated: >-
+            {{- states('sensor.sa_data_by_5min_history_load_other_generated') -}}
     #
     ### DELETE FOR STANDARD SOLUTION - END <<<<<<<<<<
     #
@@ -5173,4 +5603,3 @@ template:
           {{- states('sensor.sa_data_by_5min_exported_total')|float(0.0) > 0 -}}
 
 # =============================================================================
-
