@@ -1,5 +1,5 @@
 # -----------------------------------------------------------------------------
-# >>> RELEASE 11 FINAL <<< SOLAR_ANALYTICS_3PHASE.YAML SOLUTION
+# >>> RELEASE 11.1 FINAL <<< SOLAR_ANALYTICS_3PHASE.YAML SOLUTION
 #
 # Release 11 adds resilient token, 5min, live and hourly data recovery from outages,
 # retries, delayed publication and startup/reload conditions with recovery diagnostics.
@@ -21,7 +21,7 @@
 #
 # Created: 7-Jan-2022
 #
-# Last updated: 24-Jul-26 as Release 11 - see update notes below.
+# Last updated: 30-Nov-26 as Release 11.1 - see update notes below.
 #
 # Updates:
 #     16-Jan-2022 - INITIAL RELEASE 1
@@ -1458,11 +1458,6 @@ template:
   # Preserves the last valid 5 minute timestamp during temporary REST/API failures
   # or delayed Solar Analytics data publication.
   #
-  # Uses timestamp_next_expected as a breadcrumb:
-  # - valid raw timestamp sets timestamp_next_expected = raw + 5 minutes
-  # - scheduled poll checks whether raw timestamp has reached timestamp_next_expected
-  # - if not, update_failed becomes true and retry timer starts
-  #
   # attributes:
   #   token - last valid Solar Analytics bearer token.
   #   expires - token expiry value from the most recent valid token refresh.
@@ -2749,13 +2744,13 @@ template:
                 {%- endif -%}
             {%- endfor -%}
             {{- ns.times -}}
-          times_simple: >
+          times_simple: >-
             {{- states('sensor.sa_data_by_5min_history_time_stamp') -}}
-          energy_consumed: >
+          energy_consumed: >-
             {{- states('sensor.sa_data_by_5min_history_energy_consumed') -}}
-          energy_generated: >
+          energy_generated: >-
             {{- states('sensor.sa_data_by_5min_history_energy_generated') -}}
-          energy_imported_exported: >
+          energy_imported_exported: >-
             {{- states('sensor.sa_data_by_5min_history_imported_exported') -}}
   - trigger:
     - platform: state
