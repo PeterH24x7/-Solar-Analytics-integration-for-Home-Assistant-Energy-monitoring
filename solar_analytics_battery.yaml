@@ -133,6 +133,10 @@
 #                     including EV Charger, Air Conditioner, Hot Water and Stove.
 #                   - Enables consolidated imported/generated energy history attributes for advanced 
 #                     charting and dashboard reporting.
+#       30-Nov-26 - RELEASE 11.1 minor fixes with thanks to peitschie.
+#                 - Fix four template-sensor bugs: power sensors never start, negative daily sums
+#                   on the "other" total, no-op state_class on the rate sensors, invalid "None"
+#                   state on the net cost sensor.
 #
 # This code is provided as-is and without any warrantee or guarantees. 
 # Further public contributions and enhancements are welcomed.
@@ -4151,4 +4155,3 @@ template:
           {{- states('sensor.sa_data_by_5min_exported_total')|float(0.0) > 0 -}}
 
 # =============================================================================
-
