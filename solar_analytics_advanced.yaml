@@ -1,5 +1,5 @@
 # -----------------------------------------------------------------------------
-# >>> RELEASE 11 FINAL <<< SOLAR_ANALYTICS_ADVANCED.YAML SOLUTION
+# >>> RELEASE 11.1 FINAL <<< SOLAR_ANALYTICS_ADVANCED.YAML SOLUTION
 #
 # Release 11 adds resilient token, 5min, live and hourly data recovery from outages,
 # retries, delayed publication and startup/reload conditions with recovery diagnostics.
@@ -21,7 +21,7 @@
 #
 # Created: 7-Jan-2022
 #
-# Last updated: 24-Jul-26 as Release 11 - see update notes below.
+# Last updated: 30-Nov-26 as Release 11.1 - see update notes below.
 #
 # Updates:
 #     16-Jan-2022 - INITIAL RELEASE 1
@@ -5069,16 +5069,13 @@ template:
   #
   ### DELETE FOR 3-PHASE SOLUTION - START >>>>>>>>>>
   #
-      #
-      # Other load energy - excluding major SA loads EV, AC, HW and Stove
-      #
       - name: "Todays Energy Other Total"
         default_entity_id: sensor.sa_todays_energy_other_total
         unique_id: sa_todays_energy_other_total
         unit_of_measurement: "Wh"
         icon: mdi:home-lightning-bolt-outline
         device_class: "energy"
-        state_class: "total"
+        state_class: "total_increasing"
         state: >-
           {%- set new = states('sensor.sa_data_by_5min_load_other_total')|float(none) -%}
           {%- set old = this.state|float(0.0) -%}
@@ -5106,7 +5103,7 @@ template:
         unit_of_measurement: "Wh"
         icon: mdi:home-lightning-bolt-outline
         device_class: "energy"
-        state_class: "total"
+        state_class: "total_increasing"
         state: >-
           {%- set new = states('sensor.sa_data_by_5min_load_other_imported')|float(none) -%}
           {%- set old = this.state|float(0.0) -%}
@@ -5134,7 +5131,7 @@ template:
         unit_of_measurement: "Wh"
         icon: mdi:home-lightning-bolt-outline
         device_class: "energy"
-        state_class: "total"
+        state_class: "total_increasing"
         state: >-
           {%- set new = states('sensor.sa_data_by_5min_load_other_generated')|float(none) -%}
           {%- set old = this.state|float(0.0) -%}
