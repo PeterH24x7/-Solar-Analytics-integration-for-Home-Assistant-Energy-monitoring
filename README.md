@@ -1,6 +1,7 @@
 # Solar Analytics Integration for Home Assistant Energy Monitoring
 
-Last updated for Release 11 12-Aug-26.
+Last updated for Release 11.1 9-Dec-26.
+
 Release 11 adds resilient token, 5min, live and hourly data recovery from outages,
 with retries, delayed publication and startup/reload protection. Includes recovery 
 diagnostics for retries, stale data and unavailability.
@@ -8,6 +9,8 @@ Also adds imported and generated history sensors for major loads including EV
 Charger, Air Conditioner, Hot Water and Stove (solar_analytics_advanced.yaml only).
 See - example-apex-chart-card-solar_analytics_adv-load-imp-gen.jpg.
 
+Release 11.1 provides minor fixes with thanks to peitschie and new other load 
+energy sensors.
 
 ================================================================ 
 
